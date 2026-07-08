@@ -2,10 +2,323 @@
 
 <html>
     <head>
+        <!-- Import CSS Styles :D -->
+        <link rel="stylesheet" href="style.css"> 
+        <title>NumberRNG</title>
 
     </head>
 
     <body>
-        
+        <div id="top-bar">
+            <h1 id="coins">Coins: 0</h1>
+            <p id="stats-line">
+                <span id="highscore">Highest Roll: 0</span>
+                <span class="divider">|</span>
+                <span id="lowestscore">Lowest Roll: 0</span>
+                <span class="divider">|</span>
+                <span id="countdown">Next coin in: 5</span>
+            </p>
+        </div>
+
+        <div>
+            <img id="67gif" src="67.gif" style="opacity: 0; transition: opacity 0.5s;">
+        </div>
+
+        <div id="main-stage">
+            <h1 id="display">Press "SPACE"</h1>
+        </div>
+
+        <div id="charge-container">
+            <div id="charge-track">
+                <div id="charge-bar"></div>
+                <div id="charge-midline"></div>
+                <span class="charge-label-text" id="label-coin">Coin</span>
+                <span class="charge-label-text" id="label-roll">Roll</span>
+                <span class="charge-label-text" id="label-autoroll">Enable AutoRoll</span>
+            </div>
+        </div>
+
+        <button id="autoclicker">Auto Roll: Off</button>
+        <p id="hint">Rolls cost 10 coins</p>
+
+        <div id="shop">
+            <h2>Shop</h2>
+            <p id="shop-desc">Shop items auto buy once the needed balance is reached.</p>
+            <div class="shop-item">
+                <span>5 coins per click</span>
+                <span class="shop-price" id="item1">$100</span>
+            </div>
+            <div class="shop-item" >
+                <span>Lower next coin time to 2 seconds</span>
+                <span class="shop-price" id="item2">$200</span>
+            </div>
+        </div>
+
+        <div id="achievements">
+            <h2>Achievements</h2>
+            <div class="achievement-item">
+                <span>Total Clicks</span>
+                <span class="achievement-progress" id="achievement1">0/200</span>
+            </div>
+            <div class="achievement-item">
+                <span>Total Rolls</span>
+                <span class="achievement-progress" id="achievement2">0/25</span>
+            </div>
+            <div class="achievement-item achievement-time">
+                <span>Time Played</span>
+                <span id="game-timer">00:00:00</span>
+            </div>
+        </div>
+
+
+        <!-- Script Starts -->
+        <script>
+            let random_number = 0;
+            let coins = 0;
+            let clicks = 0;
+            let rolls = 0;
+            let chargeTimer = null;
+            let hintResetTimer = null;
+            let pressStartTime = 0;
+            let isCharging = false;
+            let chargeCompleted = false;
+            let lowMoney = false;
+            let isAutoClicking = false;
+            let autoRollTimer = null;
+            let highScore = 0;
+            let lowestScore = 0;
+            let coinAmount = 1;
+            let isHoldingDown = false;
+            let achievement1Reached = false;
+            let achievement2Reached = false;
+            let nextCoinTime = 5;
+            let currentCountdown = nextCoinTime;
+            let item1Bought = false;
+            let item2Bought = false;
+
+            // all html displays
+            const display = document.getElementById("display");
+            const coinsDisplay = document.getElementById("coins");
+            const countdownDisplay = document.getElementById("countdown");
+            const chargeContainer = document.getElementById("charge-container");
+            const chargeBar = document.getElementById("charge-bar");
+            const hintDisplay = document.getElementById("hint");
+            const autoClickButton = document.getElementById("autoclicker");
+            const highscoreDisplay = document.getElementById("highscore");
+            const shopItem1Display = document.getElementById("item1");
+            const shopItem2Display = document.getElementById("item2");
+            const lowestscoreDisplay = document.getElementById("lowestscore");
+            const clicksDisplay = document.getElementById("achievement1");
+            const rollsDisplay = document.getElementById("achievement2");
+            const timeDisplay = document.getElementById("game-timer");
+            const startTime = Date.now();
+            const holdDuration = 1000;
+            const holdDuration2 = 2000;
+
+            autoClickButton.addEventListener("click", autoClick);
+
+            // getting time played function
+            function updateTimer() {
+                const elapsedTime = Date.now() - startTime;
+
+                const totalSeconds = Math.floor(elapsedTime / 1000);
+                const hours = Math.floor(totalSeconds / 3600);
+                const minutes = Math.floor((totalSeconds % 3600) / 60);
+                const seconds = totalSeconds % 60;
+
+                const pad = (num) => String(num).padStart(2, '0');
+
+                timeDisplay.textContent = `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
+
+                requestAnimationFrame(updateTimer);
+            }
+
+            requestAnimationFrame(updateTimer);
+
+            // give coin
+            setInterval(() => {
+                currentCountdown -= 1;
+                if (currentCountdown <= 0) {
+                    currentCountdown = nextCoinTime;
+                    addCoin();
+                }
+                countdownDisplay.innerHTML = "Next coin in: " + currentCountdown;
+            }, 1000);
+
+
+            function resetCharge() {
+                if (chargeTimer) {
+                    clearInterval(chargeTimer);
+                    chargeTimer = null;
+                }
+
+                chargeBar.style.width = "0%";
+                chargeContainer.style.opacity = "0";
+                isCharging = false;
+                chargeCompleted = false;
+            }
+
+
+            function autoClick() {
+                isAutoClicking = !isAutoClicking;
+                if (isAutoClicking) {
+                    autoClickButton.style.color = "green";
+                    autoClickButton.innerHTML = "Auto Roll: On";
+                    display.style.color = "blue";
+                    display.innerHTML = "AutoRoll Enabled";
+                    autoRollTimer = setInterval(() => {
+                        if (coins >= 10) {
+                            roll();
+                        }
+                    }, 2000);
+                } else {
+                    autoClickButton.style.color = "red";
+                    autoClickButton.innerHTML = "Auto Roll: Off";
+                    display.style.color = "yellow";
+                    display.innerHTML = "AutoRoll Disabled";
+                    clearInterval(autoRollTimer);
+                    autoRollTimer = null;
+                }
+            }
+
+
+            function roll() {
+                if (!achievement2Reached) {
+                    rolls += 1;
+                    rollsDisplay.innerHTML = rolls + "/25";
+                    if (rolls >= 25) {
+                        achievement2Reached = true;
+                        rollsDisplay.style.color = "green";
+                    }
+                }
+                display.style.color = "black";
+                random_number = Math.floor(Math.random() * 100000);
+                display.innerHTML = random_number;
+                if (random_number > highScore) {
+                    highScore = random_number;
+                    highscoreDisplay.innerHTML = "Highest Roll: " + highScore;
+                }
+                if (lowestScore === 0) {
+                    lowestScore = random_number;
+                }
+                if (random_number < lowestScore) {
+                    lowestScore = random_number;
+                    lowestscoreDisplay.innerHTML = "Lowest Score: " + lowestScore;
+                }
+                coins -= 10;
+                coinsDisplay.innerHTML = "Coins: " + coins;
+            }
+
+
+            function addCoin() {
+                coins += coinAmount;
+
+                // easter egg lol
+                if (coins === 67) {
+                    document.getElementById('67gif').style.opacity = '1';
+                }
+
+                if (coins !== 67) {
+                    document.getElementById('67gif').style.opacity = '0';
+                }
+                display.style.color = "green";
+                display.innerHTML = "+" + coinAmount + " Coin";
+                coinsDisplay.innerHTML = "Coins: " + coins;
+                if (coins >= 100 && !item1Bought) {
+                    coins -= 100;
+                    coinAmount = 5;
+                    shopItem1Display.innerHTML = "PURCHASED!";
+                    display.innerHTML = "ITEM PURCHASED!";
+                    item1Bought = true;
+                } else if (coins >= 200 && item1Bought && !item2Bought) {
+                    coins -= 200;
+                    nextCoinTime = 2;
+                    shopItem2Display.innerHTML = "PURCHASED!";
+                    display.innerHTML = "ITEM PURCHASED!";
+                    item2Bought = true;
+                }
+            }
+
+            function startCharge() {
+                if (isCharging) return;
+
+                isCharging = true;
+                chargeCompleted = false;
+                chargeContainer.style.opacity = "1";
+                chargeBar.style.width = "0%";
+
+                const startTime = Date.now();
+                chargeTimer = setInterval(() => {
+                    const elapsed = Date.now() - startTime;
+                    const progress = Math.min(200, (elapsed / holdDuration) * 100);
+                    chargeBar.style.width = (progress / 2) + "%";
+
+                    if (progress >= 100 && !chargeCompleted) {
+                        chargeCompleted = true;
+                        if (coins >= 10) {
+                            roll();
+                        } else {
+                            hintDisplay.style.color = "red";
+                            hintDisplay.innerHTML = "You don't have enough coins!";
+                            lowMoney = true;
+
+                            if (hintResetTimer) clearTimeout(hintResetTimer);
+                            hintResetTimer = setTimeout(() => {
+                                hintDisplay.innerHTML = "Rolls cost 10 coins";
+                                hintDisplay.style.color = "black";
+                                lowMoney = false;
+                                hintResetTimer = null;
+                            }, 2000);
+                        }
+                    }
+                    if (progress >= 200) {
+                        clearInterval(chargeTimer);
+                        chargeTimer = null;
+                        isCharging = false;
+                        chargeContainer.style.opacity = "0";
+                        autoClick();
+                    }
+                }, 20);
+            }
+
+
+
+            document.addEventListener("keydown", (event) => {
+                if (event.key == " ") {
+                    if (!isHoldingDown && !achievement1Reached) {
+                        clicks += 1;
+                        clicksDisplay.innerHTML = clicks + "/200";
+                        isHoldingDown = true;
+                        if (clicks >= 200) {
+                            achievement1Reached = true;
+                            clicksDisplay.style.color = "green";
+                        }
+                    }
+                    event.preventDefault();
+                    if (event.repeat || isCharging) return;
+
+                    pressStartTime = Date.now();
+                    startCharge();
+                }
+            });
+
+            document.addEventListener("keyup", (event) => {
+                if (event.key == " ") {
+                    isHoldingDown = false;
+                    if (pressStartTime === 0) {
+                        return;
+                    }
+
+                    const pressDuration = Date.now() - pressStartTime;
+                    pressStartTime = 0;
+
+                    if (!chargeCompleted && pressDuration < holdDuration) {
+                        addCoin();
+                    }
+
+                    resetCharge();
+                }
+            });
+        </script>
     </body>
 </html>
